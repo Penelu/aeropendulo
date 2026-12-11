@@ -462,6 +462,32 @@ Isso aumenta o torque da gravidade (m·g·d_CG) e o momento de inércia. Junto c
 - A tabela de parâmetros agora diz "estimado no CAD (PLA)": massa, CG e inércia calculados pelo *software* de CAD do projeto em PLA do artigo, ainda não medidos numa peça real.
 - O link do repositório está no cabeçalho: https://github.com/Penelu/aeropendulo.
 
+## 4.0 — Retorno da professora e novo driver (2026-12-11)
+
+**Correções da professora no relatório parcial**, a aplicar no relatório final:
+1. **Não pressupor conhecimento prévio** da proposta (TP1) nem do trabalho de *anti-windup* (AS). O relatório tem que ser autocontido.
+2. **Seguir a estrutura proposta:**
+   - Introdução;
+   - Descrição do sistema (funcionamento);
+   - Descrição do protótipo (o original e as atualizações);
+   - Modelagem matemática;
+   - Análise da resposta;
+   - Objetivos de controle.
+3. **Faltou a descrição do sistema e do seu funcionamento** ("Não foi apresentada!!!").
+4. **G(s) com os valores numéricos da tabela.** Com os parâmetros atuais: G(s) = 192,7 / (s² + 0,455 s − 89,23), em rad/N; polos em −9,68 e +9,22 rad/s.
+5. **Descrever a técnica de *anti-windup* usada** (teoria), e não só remeter ao trabalho anterior.
+6. **Citar as referências ao longo do texto.**
+
+O plano de ensino também pede, no relatório final (TP3):
+- projeto de pelo menos um controlador analítico;
+- simulação e implementação;
+- resultados experimentais comparados com a simulação, incluindo o sinal de controle.
+
+**Novo driver.**
+- A sugestão de DRV8871 no relatório parcial estava **errada**: ele precisa de no mínimo 6,5 V e não funciona com a fonte de 5 V.
+- Lista de compras para trocar o L9110H, com alternativas: `docs/lista_compras_driver.md`.
+- Plano A: DRV8833. Plano B: TB6612FNG. Os dois funcionam sem mudar o firmware.
+
 ---
 
 ## Registros automáticos
