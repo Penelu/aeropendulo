@@ -1019,15 +1019,29 @@ Ensaios & resposta com e sem integração limitada, comparada à simulação com
 \end{tabularx}
 \end{table}
 
-\textbf{Cronograma até a apresentação.}
-\begin{itemize}
-  \item \textbf{11/12:} entrega deste relatório (TP3).
-  \item \textbf{12/12:} compra da ponte H e montagem do ventilador e da IMU na estrutura de blocos.
-  \item \textbf{12 e 13/12:} ensaios de motor e empuxo nos dois sentidos; identificação de $m$, $h$,
-    $L$, $J$ e $\tau_m$; novos ganhos.
-  \item \textbf{13/12:} ensaios em malha fechada, com e sem \textit{anti-windup}.
-  \item \textbf{14 ou 16/12:} apresentação, teste de funcionamento e arguição (TP4).
-\end{itemize}
+\textbf{Cronograma até a apresentação.} O relatório é entregue em 11/12. A compra, a montagem e os
+ensaios do v2 ficam concentrados em 12/12 (Tabela~\ref{tab:cronograma}). A apresentação ocorre,
+excepcionalmente, em 15/12.
+
+\begin{table}[H]
+\centering\small
+\caption{Cronograma até a apresentação (TP4).}
+\label{tab:cronograma}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Quando} & \textbf{Atividade} \\
+\midrule
+11/12 & entrega deste relatório (TP3) \\
+12/12, manhã & medir a resistência do motor; comprar a ponte H (DRV8833 ou TB6612FNG), os capacitores, os bornes e os fios \\
+12/12, manhã e tarde & montagem: tirar o módulo L9110H, fixar o ventilador no topo e a IMU na base da estrutura de blocos, prender o pivô e ligar tudo pela protoboard, conforme os esquemas \\
+12/12, tarde & ensaios de bancada (placa, IMU, eixos, motor, empuxo nos dois sentidos, sinal do motor); medição de $m$, $h$, $L$, $J$ e $\tau_m$ \\
+12/12, tarde & atualizar os parâmetros, recalcular a $G(s)$, os ganhos~\eqref{eq:ganhos} e os limites~\eqref{eq:limites} e refazer a simulação com os \textit{scripts} do repositório \\
+12/12, noite & ensaios em malha fechada: partida pelo botão B1, com e sem integração limitada, com gravação de $\theta$, $u$ e $I$ em CSV e comparação com a simulação \\
+13 e 14/12 & margem para ajustes, registro dos resultados no repositório e preparação da apresentação \\
+\textbf{15/12} & \textbf{apresentação, teste de funcionamento e arguição (TP4), em data excepcional} \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Conclusões}

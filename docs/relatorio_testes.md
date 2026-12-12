@@ -506,6 +506,8 @@ O plano de ensino também pede, no relatório final (TP3):
 - análise da resposta com polos, queda em malha aberta, degrau em malha fechada e sinal de controle (`relatorio/figuras/gera_analise.py`). Resultado: o zero do PI em −2,67 dá 47 % de sobressinal ao degrau de referência (62 % com τm), e o atuador satura com degraus de 2,5° no sentido forte ou 1,1° no reverso;
 - foto da estrutura em blocos de montar (`figuras/foto_estrutura_lego.jpg`), recortada do original para tirar o notebook.
 
+**Cronograma:** compra, montagem e ensaios do v2 em 12/12; margem em 13 e 14/12; apresentação (TP4) excepcionalmente em **15/12**.
+
 **Pendente (v2), marcado no texto:**
 - medir m, h, L, J e τm e as curvas de empuxo com a nova ponte H;
 - recalcular os ganhos e os limites;
