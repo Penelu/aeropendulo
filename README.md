@@ -7,14 +7,16 @@ Haste com duas pontas arredondadas na base (tomba em um só eixo), ventilador QY
 - o empuxo baixo: 9 gf no sentido forte e 4 gf no reverso;
 - o aquecimento do L9110H nas inversões.
 
-Os próximos passos (protótipo v2):
-- trocar o *driver* por uma ponte H com MOSFETs e, se preciso, o motor;
-- fazer uma haste leve (PLA ou peças de montar tipo Lego) só com a IMU e o ventilador;
-- deixar o resto fora da haste, ligado por um fio fino.
+**Relatório final (TP3, 11/12/2026):** `relatorio/relatorio_final.pdf`. Ele inclui a descrição do sistema, o modelo com G(s) numérica, a análise da resposta, o projeto por alocação de polos, o *anti-windup*, a simulação e a implementação. O que depende do protótipo v2 está marcado como **pendente**.
+
+Protótipo v2 (em montagem):
+- ponte H com MOSFETs (DRV8833 ou TB6612FNG), com lista de compras e esquemas em `docs/`;
+- estrutura em blocos de montar só com a IMU e o ventilador;
+- o resto fora da haste, ligado por um fio fino.
 
 O padrão do firmware é o modo só para frente (`ulim 0 1`), que poupa o L9110H. Para os dois sentidos, envie `ulim -1 1` e `ilim -0.4 0.8` pela serial.
 
-Veja o relatório parcial em `relatorio/` e o diário de ensaios em `docs/relatorio_testes.md`.
+Veja os relatórios em `relatorio/` e o diário de ensaios em `docs/relatorio_testes.md`. As figuras da análise são geradas por `python relatorio/figuras/gera_analise.py`.
 
 ```
 aeropendulo/
@@ -26,7 +28,7 @@ aeropendulo/
 ├── docs/ligacoes.png       diagrama de ligações (versão inicial: ventilador em D5/D4)
 ├── docs/relatorio_testes.md diário dos ensaios: medições, problemas e decisões
 ├── simulacao/              modelo Simulink (gerado por script) e simulação em MATLAB/Octave
-├── relatorio/              relatório parcial (TP2) em LaTeX + PDF
+├── relatorio/              relatório final (TP3) e parcial (TP2) em LaTeX + PDF
 └── aeropendulo.bin         firmware já compilado (pronto para gravar)
 ```
 

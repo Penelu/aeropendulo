@@ -488,6 +488,29 @@ O plano de ensino também pede, no relatório final (TP3):
 - Lista de compras para trocar o L9110H, com alternativas: `docs/lista_compras_driver.md`.
 - Plano A: DRV8833. Plano B: TB6612FNG. Os dois funcionam sem mudar o firmware.
 
+## 4.1 — Relatório final entregue (2026-12-11)
+
+**Arquivo:** `relatorio/relatorio_final.tex` / `.pdf`, com 19 páginas. O relatório parcial continua no repositório como histórico.
+
+**Correções da professora aplicadas:**
+- texto autocontido;
+- estrutura pedida;
+- descrição do sistema e do funcionamento;
+- G(s) numérica;
+- teoria do *anti-windup*;
+- citações ao longo do texto;
+- correção do DRV8871.
+
+**Conteúdo novo:**
+- projeto do PID por alocação de polos, com a dedução dos ganhos;
+- análise da resposta com polos, queda em malha aberta, degrau em malha fechada e sinal de controle (`relatorio/figuras/gera_analise.py`). Resultado: o zero do PI em −2,67 dá 47 % de sobressinal ao degrau de referência (62 % com τm), e o atuador satura com degraus de 2,5° no sentido forte ou 1,1° no reverso;
+- foto da estrutura em blocos de montar (`figuras/foto_estrutura_lego.jpg`), recortada do original para tirar o notebook.
+
+**Pendente (v2), marcado no texto:**
+- medir m, h, L, J e τm e as curvas de empuxo com a nova ponte H;
+- recalcular os ganhos e os limites;
+- comparar experimento e simulação com o sinal de controle, com e sem integração limitada.
+
 ---
 
 ## Registros automáticos

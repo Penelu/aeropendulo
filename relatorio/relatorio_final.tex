@@ -1,0 +1,1071 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage[bottom=2.0cm,top=2.0cm,left=2.0cm,right=2.0cm]{geometry}
+\usepackage{indentfirst}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\hypersetup{colorlinks,citecolor=blue!50!black,filecolor=black,linkcolor=black,urlcolor=blue!50!black}
+\graphicspath{{./figuras/}}
+\setlength{\parskip}{0.45em}
+\sisetup{output-decimal-marker={,}, group-minimum-digits=4}
+
+\lstset{basicstyle=\ttfamily\footnotesize, frame=single, columns=fullflexible,
+        keepspaces=true, showstringspaces=false, language=C}
+
+\tikzset{
+  blk/.style={draw, fill=black!85, text=white, rounded corners=1pt, minimum height=9mm,
+              minimum width=22mm, align=center, font=\footnotesize\bfseries},
+  sumc/.style={draw, circle, minimum size=6mm, inner sep=0pt},
+  sig/.style={-{Latex[length=2mm]}, thick},
+  hw/.style={draw, thick, rounded corners=2pt, align=center, font=\footnotesize, fill=gray!10},
+  wire/.style={thick},
+}
+
+\newcommand{\repo}{\url{https://github.com/Penelu/aeropendulo}}
+
+% Box that marks what still depends on the v2 prototype (driver + Lego structure).
+\newcommand{\pendente}[1]{\par\smallskip\noindent\fcolorbox{orange!70!black}{orange!6}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small\textbf{Pendente (protótipo v2).} #1}}\par\smallskip}
+
+\begin{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\noindent
+\begin{minipage}[c]{0.16\textwidth}
+  \includegraphics[width=\linewidth]{brasao_ufba.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.82\textwidth}
+  \raggedleft
+  {\small Universidade Federal da Bahia -- Escola Politécnica}\\
+  {\small ENGC54 -- Laboratório Integrado VI (Controle) -- Prof.\textsuperscript{a} Cristiane Paim}\\[3pt]
+  {\small João Pedro Penelu \quad $\cdot$ \quad Davi Buente}\\
+  {\small 11 de dezembro de 2026}
+\end{minipage}
+
+\vspace{10pt}
+\begin{center}
+  {\LARGE\textbf{AeroPêndulo}}\\[2pt]
+  {\large Controle do ângulo de uma haste por propulsão a hélice}\\[2pt]
+  {\normalsize\itshape Relatório final (TP3)}\\[4pt]
+  {\small Código, simulação e relatório: \repo}
+\end{center}
+\vspace{-4pt}
+
+\begin{abstract}
+\noindent
+Este relatório descreve o AeroPêndulo: uma haste apoiada no piso, que tomba em um único plano e cujo
+ângulo é controlado pelo empuxo de uma pequena hélice no topo. São apresentados o funcionamento do
+sistema, o protótipo construído (v1) e as atualizações em andamento (v2), o modelo matemático com a
+função de transferência numérica, a análise da resposta em malha aberta e fechada e os objetivos de
+controle. Em seguida, são apresentados o projeto analítico de um controlador PID por alocação de
+polos, a técnica de \textit{anti-windup} por integração limitada, a simulação não linear com o
+atuador medido e a implementação em um microcontrolador STM32. O protótipo v1 validou o sensor, o
+\textit{firmware} e o acionamento nos dois sentidos, mas não se sustentou: a estrutura era pesada e a
+ponte H L9110H aquecia nas inversões. O protótipo v2, com estrutura em blocos de montar e uma ponte H
+com MOSFETs, está em montagem. Os pontos que ainda dependem dele estão marcados no texto como
+\emph{pendentes}.
+\end{abstract}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introdução}
+\label{sec:intro}
+
+Pêndulos invertidos são exemplos clássicos de plantas instáveis em malha aberta, usados para
+estudar realimentação, alocação de polos e os efeitos de limites físicos do atuador
+\cite{ogata,franklin}. O AeroPêndulo é uma versão simples e de baixo custo desse problema. Uma haste
+leve gira em torno de um eixo horizontal no piso, e um ventilador no topo produz um empuxo
+perpendicular à haste. O controlador deve manter a haste em um ângulo de referência próximo da
+vertical, mesmo com toques e com a soltura pela mão.
+
+O projeto foi desenvolvido na disciplina em quatro etapas:
+\begin{enumerate}
+  \item \textbf{Proposta (TP1)} \cite{tp1}: definição do sistema, dos componentes e de um controlador
+    PID digital.
+  \item \textbf{Estudo de \textit{anti-windup} (AS)} \cite{equipe}: estudo da integração limitada
+    aplicada ao modelo do AeroPêndulo, com atuador assimétrico. Os ganhos do PID usados aqui vêm
+    desse estudo e são deduzidos de novo na Seção~\ref{sec:projeto}, para que este texto seja
+    autocontido.
+  \item \textbf{Protótipo (TP2)}: construção e ensaio do protótipo v1, apresentado como funcional nos
+    dois sentidos, mas sem conseguir se sustentar.
+  \item \textbf{Relatório final (TP3)}: este documento, que reúne o sistema, a modelagem, o projeto,
+    a simulação e a implementação, e corrige o relatório parcial com base nas observações da
+    professora.
+\end{enumerate}
+
+\textbf{Objetivo.} Projetar, simular e implementar um controlador que mantenha a haste no ângulo de
+referência e que use \textit{anti-windup} para evitar que a saturação do ventilador derrube a haste.
+
+\textbf{Situação na data de entrega.} O controle, a simulação e o \textit{firmware} estão prontos. O
+protótipo v1 mostrou que a estrutura e o \textit{driver} do motor precisavam ser trocados
+(Seção~\ref{sec:prototipo}). O protótipo v2 está sendo montado com uma estrutura em blocos de montar e
+uma nova ponte H. Por isso, a identificação dos parâmetros reais, a sintonia final e a comparação
+experimental com o sinal de controle serão feitas no v2, até a apresentação (TP4). Esses pontos estão
+marcados no texto em caixas \emph{Pendente}, e a Seção~\ref{sec:situacao} reúne o que muda.
+
+O texto segue a estrutura pedida:
+\begin{itemize}
+  \item descrição do sistema (Seção~\ref{sec:sistema});
+  \item protótipo original e atualizações (Seção~\ref{sec:prototipo});
+  \item modelagem (Seção~\ref{sec:modelo});
+  \item análise da resposta (Seção~\ref{sec:analise});
+  \item objetivos de controle (Seção~\ref{sec:objetivos});
+  \item projeto do controlador e \textit{anti-windup} (Seção~\ref{sec:projeto});
+  \item simulação (Seção~\ref{sec:simulacao});
+  \item implementação e resultados experimentais (Seção~\ref{sec:implementacao});
+  \item situação atual e mudanças previstas (Seção~\ref{sec:situacao}).
+\end{itemize}
+Todo o código (\textit{firmware}, aplicativos, simulação e este relatório) está no repositório
+\repo~\cite{repo}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Descrição do sistema e do seu funcionamento}
+\label{sec:sistema}
+
+\subsection{O que é o AeroPêndulo}
+
+O sistema é formado por uma \textbf{haste} articulada no piso por um eixo horizontal (pivô). Ela só
+pode tombar em um plano vertical, entre dois batentes: o próprio piso, a cerca de $\pm24^\circ$ da
+vertical. No topo da haste fica um \textbf{ventilador} (motor DC com hélice) cujo eixo é perpendicular
+à haste e paralelo ao plano de tombamento. O empuxo $F$ da hélice gera um torque $L\,F$ em torno do
+pivô, em que $L$ é a altura da hélice.
+
+O ângulo da haste é medido por uma \textbf{unidade de medição inercial} (IMU), que tem acelerômetro e
+giroscópio. A convenção de ângulos é a da Figura~\ref{fig:v2}(b):
+\begin{itemize}
+  \item $\theta$ é o ângulo da haste com o piso, e a vertical corresponde a $\theta=90^\circ$;
+  \item $\phi=\theta-90^\circ$ é o desvio em relação à vertical;
+  \item o empuxo $F$ é positivo no sentido forte da hélice e, nesse sentido, gira a haste no sentido de
+    $\phi$ crescente.
+\end{itemize}
+Sozinha, a haste é instável: qualquer desvio cresce sob a ação da gravidade até ela bater no piso.
+Para mantê-la em pé, o empuxo tem que empurrar a haste de volta. Para isso, o ventilador tem que poder
+soprar \textbf{nos dois sentidos}, conforme o lado para o qual ela cai.
+
+\subsection{Malha de controle}
+
+A Figura~\ref{fig:malha} mostra a malha de controle, nesta sequência:
+\begin{enumerate}
+  \item a IMU mede a aceleração e a velocidade angular da haste, a 200~Hz;
+  \item o microcontrolador (placa NUCLEO-L476RG \cite{st}) estima o ângulo $\hat\theta$ com um filtro
+    complementar \cite{euston} e calcula o erro $e=\theta_r-\hat\theta$;
+  \item o controlador PID calcula o comando $u$, com o integrador limitado (\textit{anti-windup});
+  \item $u$ é convertido em razão cíclica de PWM, com compensação da zona morta do motor, e enviado à
+    ponte H;
+  \item a ponte H aplica a tensão da fonte de 5~V ao motor, com a polaridade do sinal de $u$; a hélice
+    produz o empuxo $F$ e o torque $L\,F$ na haste.
+\end{enumerate}
+As perturbações são os toques na haste, a mão que segura e solta a haste na partida, e os fios que
+saem dela.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=5mm and 7mm, font=\footnotesize]
+  \node (ref) {$\theta_r$};
+  \node[sumc, right=5mm of ref] (s1) {};
+  \node[blk, right=of s1, minimum width=24mm] (pid) {PID digital\\+ \textit{anti-windup}};
+  \node[blk, right=of pid, minimum width=20mm] (pwm) {PWM + zona\\morta};
+  \node[blk, right=of pwm, minimum width=18mm] (drv) {Ponte H\\(5 V)};
+  \node[blk, right=of drv, minimum width=20mm] (fan) {Motor +\\hélice};
+  \node[sumc, right=6mm of fan] (s2) {};
+  \node[blk, right=6mm of s2, minimum width=14mm] (rod) {Haste};
+  \node[right=5mm of rod] (out) {$\theta$};
+  \node[above=5mm of s2, align=center] (d) {$\tau_d$\\(toque, mão)};
+  \node[blk, below=9mm of drv, minimum width=56mm] (imu) {IMU (acelerômetro + giroscópio) + filtro complementar};
+  \draw[sig] (ref) -- (s1);
+  \draw[sig] (s1) -- node[above]{$e$} (pid);
+  \draw[sig] (pid) -- node[above]{$u$} (pwm);
+  \draw[sig] (pwm) -- (drv);
+  \draw[sig] (drv) -- node[above]{$V$} (fan);
+  \draw[sig] (fan) -- node[above]{$LF$} (s2);
+  \draw[sig] (d) -- (s2);
+  \draw[sig] (s2) -- (rod);
+  \draw[sig] (rod) -- coordinate (tap) (out);
+  \draw[sig] (tap) |- (imu);
+  \draw[sig] (imu) -| node[pos=0.96, left]{$-$} node[pos=0.6, above]{$\hat\theta$} (s1);
+  \draw[sig] ($(imu.north west)+(6mm,0)$) -- node[left]{$\omega$} ($(pid.south)+(3mm,0)$);
+  \draw[dashed, gray] ($(pid.north west)+(-2mm,6mm)$) rectangle ($(pwm.south east)+(2mm,-2mm)$);
+  \node[gray, anchor=south west] at ($(pid.north west)+(-2mm,6mm)$) {NUCLEO-L476RG, 200 Hz};
+\end{tikzpicture}}
+\caption{Malha de controle do AeroPêndulo. O termo derivativo usa diretamente a velocidade angular
+$\omega$ medida pelo giroscópio.}
+\label{fig:malha}
+\end{figure}
+
+\subsection{Funcionamento para o usuário}
+
+\begin{enumerate}
+  \item \textbf{Ligar.} Ao ligar a placa, o \textit{firmware} inicializa a IMU e calibra o
+    \textit{bias} do giroscópio com a haste parada. O motor fica desligado.
+  \item \textbf{Partida.} O usuário segura a haste no ângulo desejado e aperta o botão azul B1 da
+    placa. O ângulo atual vira a referência $\theta_r$, dentro da faixa permitida, e o controle é
+    ligado. A referência também pode ser enviada pela serial (\texttt{ref 88}).
+  \item \textbf{Soltura.} O usuário solta a haste, e o controlador passa a sustentá-la. Enquanto a
+    mão segura a haste, o ventilador fica saturado: é aqui que o \textit{anti-windup} é necessário
+    (Seção~\ref{sec:aw}).
+  \item \textbf{Operação.} O PC mostra em tempo real o ângulo, a referência e o sinal de controle, e
+    grava tudo em CSV.
+  \item \textbf{Parada.} O motor desliga em quatro situações:
+    \begin{itemize}
+      \item nova pressão em B1 (parada de emergência);
+      \item comando \texttt{stop};
+      \item falha de leitura da IMU;
+      \item queda da haste ($|\theta-90^\circ|>30^\circ$).
+    \end{itemize}
+\end{enumerate}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Descrição do protótipo}
+\label{sec:prototipo}
+
+\subsection{Protótipo original (v1)}
+
+O protótipo v1 (Figura~\ref{fig:fotov1}) usa uma haste de MDF apoiada no piso por duas pontas
+arredondadas. No topo ficam a IMU e o ventilador. A placa NUCLEO-L476RG, o módulo da ponte H e os fios
+foram presos à própria haste, e o cabo USB da Nucleo sai dela até o PC. A Tabela~\ref{tab:componentes}
+lista os componentes, e a Figura~\ref{fig:ligacoes} e a Tabela~\ref{tab:pinos} mostram as ligações.
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=8.0cm]{foto_prototipo.jpg}
+\caption{Protótipo v1, construído e apresentado no TP2. Ele reagia à inclinação nos dois sentidos,
+mas não se sustentava: a estrutura era pesada e a ponte H L9110H aquecia nas inversões.}
+\label{fig:fotov1}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Componentes do protótipo v1.}
+\label{tab:componentes}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Componente} & \textbf{Descrição} \\
+\midrule
+Controlador & NUCLEO-L476RG (STM32L476, Cortex-M4F a 80~MHz) \cite{st} \\
+Sensor & IMU MPU-9250 (acelerômetro e giroscópio de 3 eixos), I\textsuperscript{2}C a 100~kHz \cite{mpu} \\
+Atuador & ventilador QYF-749 (motor DC de 5~V, hélice de 75~mm) \\
+\textit{Driver} & módulo ponte H L9110H, de transistores bipolares \cite{l9110} \\
+Alimentação & motor: fonte de 5~V / 2~A (a bateria de 9~V foi descartada); Nucleo: USB do PC \\
+Estrutura & haste de MDF com a eletrônica embarcada \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[every node/.style={font=\scriptsize}]
+  \node[hw, fill=black!80, text=white, minimum width=20mm, minimum height=44mm] (nuc) at (0,0)
+       {\textbf{NUCLEO}\\\textbf{L476RG}\\[2mm]botão B1\\(PC13)};
+  \node[hw, anchor=west, minimum height=14mm] (imu) at (4.4,1.4)
+       {\textbf{IMU MPU-9250}\\(I\textsuperscript{2}C 0x68)};
+  \node[hw, anchor=west, minimum height=14mm] (drv) at (4.4,-1.3)
+       {\textbf{Ponte H}\\(v1: L9110H)};
+  \node[draw, thick, circle, minimum size=8mm, right=12mm of drv] (mot) {\textbf{M}};
+  \draw[very thick] ($(mot)+(0,0.75)$) -- ($(mot)+(0,-0.75)$);
+  \node[below=6mm of mot] {ventilador QYF-749};
+  \node[hw, anchor=west, minimum height=8mm] (src) at (4.4,-3.4) {Fonte 5 V / 2 A};
+  \node[hw, minimum width=11mm] (pc) at (-3.8,0) {PC};
+
+  \foreach \y/\lbl in {1.85/3V3, 1.4/{D14 -- SDA}, 0.95/{D15 -- SCL}}
+    \draw[wire, blue] (1.0,\y) -- node[above=-1.5pt]{\lbl} (4.4,\y);
+  \foreach \y/\lbl in {-1.05/{D10 $\rightarrow$ INA (PWM)}, -1.55/{D11 $\rightarrow$ INB (PWM)}}
+    \draw[wire, red] (1.0,\y) -- node[above=-1.5pt]{\lbl} (4.4,\y);
+  \draw[wire] ($(drv.east)+(0,0.2)$) -- ($(mot.west)+(0,0.2)$);
+  \draw[wire] ($(drv.east)+(0,-0.2)$) -- ($(mot.west)+(0,-0.2)$);
+  \draw[wire, orange!80!black] (src.north -| drv.south) -- node[right]{VCC 5 V} (drv.south);
+  \draw[wire, dashed] (nuc.south) |- node[pos=0.7, below]{GND comum} (src.west);
+  \draw[wire, {Latex}-{Latex}] (pc.east) -- node[above]{USB} node[below]{UART 115200} (nuc.west);
+\end{tikzpicture}
+\caption{Ligações elétricas. PWM de 20~kHz nas duas entradas da ponte H: INA para um sentido de giro,
+INB para o outro. As mesmas ligações valem para o \textit{driver} do v2.}
+\label{fig:ligacoes}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Pinagem usada na NUCLEO-L476RG.}
+\label{tab:pinos}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Função} & \textbf{Pino (Arduino)} & \textbf{STM32} \\
+\midrule
+IMU SDA / SCL & D14 / D15 & PB9 / PB8 (I\textsuperscript{2}C1, 100 kHz) \\
+Motor INA / INB & D10 / D11 & PB6 (TIM4\_CH1) / PA7 (TIM3\_CH2), 20 kHz \\
+Botão de usuário & B1 & PC13 \\
+LED de estado & LD2 & PA5 \\
+Serial com o PC & USB (ST-LINK) & USART2, 115200 8N1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Ensaios de bancada do v1.} Cada etapa foi testada com um \textit{script} guiado em Python
+(\nolinkurl{app/teste_bancada.py}), com critérios numéricos de aprovação e registro automático
+(\nolinkurl{docs/relatorio_testes.md}). A Tabela~\ref{tab:ensaios} resume os resultados, e a
+Figura~\ref{fig:empuxo} mostra a curva de empuxo, medida com balança de cozinha (resolução de 1~g) e o
+ventilador soprando para cima.
+
+\begin{table}[H]
+\centering\small
+\caption{Resultados dos ensaios de bancada (protótipo v1).}
+\label{tab:ensaios}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright}Xl@{}}
+\toprule
+\textbf{Ensaio} & \textbf{Resultado} & \textbf{Situação} \\
+\midrule
+Ruído do giroscópio em repouso & 0,07--0,08~°/s (desvio-padrão) & OK ($<0{,}3$~°/s) \\
+\textit{Bias} do giroscópio após calibração & $\le 0{,}02$~°/s & OK \\
+Ruído do acelerômetro & 0,002--0,004~g & OK \\
+Mapeamento dos eixos & giroscópio coerente com o acelerômetro & OK \\
+PWM aplicado $\times$ comandado (10--100\,\%) & iguais nos dois sentidos & OK \\
+Bateria 9~V com o motor em 55\,\% & 9~V $\rightarrow$ 5,9~V (queda de 34\,\%) & descartada \\
+Fonte 5~V com o motor em 100\,\% & 4,85~V (queda de 3\,\%) & OK \\
+Início do giro da hélice (5~V) & $\approx 30\,\%$ de razão cíclica nos dois sentidos & zona morta \\
+Empuxo máximo (90\,\%) & 9~gf (0,088~N) no sentido forte; 4~gf (0,039~N) no reverso & \textbf{baixo} \\
+Temperatura do módulo L9110H & muito quente após poucos segundos, pior nas inversões & \textbf{inviável} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\textwidth, height=5.0cm, xlabel={Razão cíclica (\%)}, ylabel={Empuxo (gf)},
+             xmin=25, xmax=95, ymin=-0.5, ymax=10, grid=major, legend pos=north west,
+             legend style={font=\footnotesize}, tick label style={font=\footnotesize}]
+  \addplot[blue!70!black, thick, mark=*] coordinates {(40,0) (50,1) (60,2) (70,3) (80,7) (90,9)};
+  \addlegendentry{sentido forte ($F>0$)}
+  \addplot[red!70!black, thick, mark=square*] coordinates {(30,0) (40,0) (50,1) (60,1) (70,1) (80,3) (90,4)};
+  \addlegendentry{sentido reverso ($F<0$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Curva de empuxo do ventilador QYF-749 a 5~V, acionado pelo L9110H (1~gf $=$ 9,81~mN).}
+\label{fig:empuxo}
+\end{figure}
+
+\textbf{Por que o v1 não se sustentou.} Em malha fechada, depois da correção do sinal do motor (nos
+primeiros ensaios o ventilador empurrava a haste \emph{a favor} da queda), o ventilador passou a reagir
+corretamente à inclinação nos dois sentidos. A haste, porém, não se sustentou, por três causas:
+\begin{enumerate}
+  \item \textbf{Peso:} a haste de MDF, com a Nucleo, o \textit{driver} e os fios, tem um torque de
+    gravidade muito maior que o torque máximo da hélice (Seção~\ref{sec:viabilidade}).
+  \item \textbf{Cabo USB:} o cabo da Nucleo, rígido e pesado, puxava a haste de forma variável.
+  \item \textbf{Ponte H:} o L9110H é bipolar, com queda de tensão da ordem de 1~V \cite{l9110}. O
+    motor recebe bem menos que 5~V, o que explica parte do empuxo baixo, e o \textit{driver} dissipa a
+    diferença. Nas inversões, a corrente de frenagem do motor ainda girando agrava o aquecimento, e o
+    módulo ficou quente demais para ensaios bidirecionais.
+\end{enumerate}
+
+\subsection{Atualizações: protótipo v2 (em montagem)}
+\label{sec:v2}
+
+O v2 ataca as três causas acima (Figura~\ref{fig:v2}):
+\begin{itemize}
+  \item \textbf{Haste leve, só com o ventilador e a IMU.} O ventilador fica no topo, para aumentar
+    $L$, e a IMU fica perto do pivô. Ali o acelerômetro sente menos a aceleração tangencial e a
+    vibração do ventilador, e os fios dela fazem menos alavanca.
+  \item \textbf{Eletrônica fora da haste.} A Nucleo, a ponte H e a fonte ficam numa protoboard ao
+    lado. Um feixe fino e flexível de fios sai da haste na altura do pivô, ao longo do eixo de giro,
+    e assim torce em vez de dobrar quando a haste tomba. O cabo USB deixa de pesar sobre a haste.
+  \item \textbf{Ponte H com MOSFETs.} O L9110H dá lugar a um módulo DRV8833 \cite{drv8833}, de 2,7 a
+    10,8~V, com 1,5~A RMS por canal e os dois canais em paralelo. A alternativa é o TB6612FNG
+    \cite{tb6612}, de 2,5 a 13,5~V, com 1,2~A contínuos e 3,2~A de pico por canal. Os dois têm queda
+    de tensão desprezível, proteção térmica e o mesmo modo de controle IN1/IN2 por PWM do L9110H.
+    Por isso, não exigem mudança no \textit{firmware}.
+  \item \textbf{Correção.} O relatório parcial sugeria o DRV8871. Essa sugestão estava errada: ele
+    exige no mínimo 6,5~V e não funciona com a fonte de 5~V.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{prototipo_v2.png}
+\caption{Conceito do protótipo v2. (a) Só a IMU e o ventilador ficam na haste leve, e o resto é
+ligado por um fio fino que sai na altura do pivô. (b) Plano de tombamento: empuxo nos dois sentidos
+(o reverso é mais fraco), ângulos $\theta$ e $\phi$, e alturas do centro de massa ($h$) e da hélice
+($L$).}
+\label{fig:v2}
+\end{figure}
+
+\textbf{Estrutura em blocos de montar.} A haste do v2 será montada com blocos de encaixe, tipo Lego,
+em vez de PLA impresso. Eles não exigem impressão, montam-se em minutos e permitem mudar a altura do
+ventilador e da IMU sem refazer a peça. A Figura~\ref{fig:lego} mostra a estrutura possível já montada:
+uma torre de blocos de formato grande, ocos, sobre uma base com eixo e roda, que deve fazer o papel do
+pivô. Os próximos passos da montagem são:
+\begin{itemize}
+  \item fixar o ventilador no topo e a IMU no bloco mais baixo;
+  \item prender o eixo a uma base fixa, para que a torre só tombe no plano desejado;
+  \item pesar a montagem e medir $h$ e $J$ (Seção~\ref{sec:situacao}).
+\end{itemize}
+Se o produto $m\,h$ ficar alto, a torre pode ser encurtada ou trocada por vigas vazadas. O critério de
+escolha é a Equação~\eqref{eq:phimax}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=8.5cm]{foto_estrutura_lego.jpg}
+\caption{Estrutura possível do protótipo v2, em blocos de montar, ainda sem o ventilador e a IMU. A
+base com eixo e roda deve servir de pivô.}
+\label{fig:lego}
+\end{figure}
+
+\pendente{Compra da ponte H (DRV8833 ou TB6612FNG), montagem do ventilador e da IMU na estrutura da
+Figura~\ref{fig:lego} e fiação externa pela protoboard. Os esquemas de ligação e a lista de compras
+estão em \texttt{docs/esquematicos\_driver.html} e \texttt{docs/lista\_compras\_driver.md}.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Modelagem matemática}
+\label{sec:modelo}
+
+\subsection{Equações do movimento}
+
+Considera-se a haste como um corpo rígido que gira em torno do pivô, com momento de inércia $J$,
+massa total $m$ e centro de massa a uma altura $h$. A gravidade aplica o torque $m g h \sin\phi$, que
+tende a aumentar o desvio. O empuxo $F$ da hélice, a uma altura $L$, aplica o torque $L\,F$. O atrito
+no pivô é modelado como viscoso, com coeficiente $b$. Pela segunda lei de Newton para a rotação
+\cite{ogata,franklin},
+\begin{equation}
+  J\,\ddot\phi = m g h \sin\phi - b\,\dot\phi + L\,F + \tau_d,
+  \label{eq:planta}
+\end{equation}
+em que $\tau_d$ reúne os torques de perturbação (toques, mão, fios). O motor e a hélice não respondem
+instantaneamente: o empuxo segue o comando $u$ com uma dinâmica de primeira ordem de constante de
+tempo $\tau_m$, limitada pelo empuxo máximo de cada sentido:
+\begin{equation}
+  \tau_m\,\dot F = \operatorname{sat}(u) - F,\qquad
+  \operatorname{sat}(u)=\min\big(\max(u,F_{min}),F_{max}\big).
+  \label{eq:atuador}
+\end{equation}
+Aqui, $u$ é o empuxo desejado, em newtons. A conversão de $u$ em razão cíclica de PWM está na
+Seção~\ref{sec:implementacao}. Os batentes do piso limitam $|\phi|\le\phi_{bat}$.
+
+\subsection{Parâmetros}
+
+A Tabela~\ref{tab:param} traz os parâmetros. Os da haste ($m$, $h$, $L$, $J$) foram calculados no
+modelo CAD (desenho 3D) da haste em PLA projetada no estudo de \textit{anti-windup} \cite{equipe}. O
+\textit{software} de CAD calcula a massa, o centro de massa e o momento de inércia a partir do volume
+das peças e da densidade do PLA, somados às massas do motor e da IMU. Esses valores representam uma
+haste leve, só com o ventilador e a IMU, como a planejada para o v2. Os parâmetros do atuador foram
+medidos no protótipo v1.
+
+\begin{table}[H]
+\centering\small
+\caption{Parâmetros do modelo.}
+\label{tab:param}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Símbolo} & \textbf{Valor} & \textbf{Descrição} & \textbf{Origem} \\
+\midrule
+$m$ & 0,145 kg & massa total & CAD (haste leve) \\
+$h$ & 0,069 m & altura do centro de massa & CAD (haste leve) \\
+$L$ & 0,212 m & altura do empuxo & CAD (haste leve) \\
+$J$ & $1{,}10\times10^{-3}$ kg$\cdot$m$^2$ & inércia em torno do pivô & CAD (haste leve) \\
+$b$ & $5\times10^{-4}$ N$\cdot$m$\cdot$s/rad & atrito viscoso & estimativa típica \\
+$\tau_m$ & 0,03 s & constante de tempo do atuador & estimativa típica \\
+$F_{max}$ & 0,088 N (9 gf) & empuxo máximo, sentido forte & medido no v1 \\
+$F_{min}$ & $-0{,}039$ N ($-4$ gf) & empuxo máximo, sentido reverso & medido no v1 \\
+$\phi_{bat}$ & $\pm 24^\circ$ & haste encostada no piso & geometria \\
+$g$ & 9,81 m/s$^2$ & gravidade & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\pendente{Medir $m$, $h$, $L$ e $J$ na estrutura em blocos de montar e as curvas de empuxo e $\tau_m$
+com a nova ponte H. A massa será medida na balança, $h$ pelo ponto de equilíbrio da haste sobre uma
+aresta, e $J$ pelo período $T$ de pequenas oscilações da haste pendurada pelo pivô:
+$J=m g h\,T^2/(4\pi^2)$. Os números das Seções~\ref{sec:modelo} a~\ref{sec:simulacao} serão
+recalculados com os mesmos \textit{scripts}.}
+
+\subsection{Linearização e função de transferência}
+
+Perto da vertical, $\sin\phi\approx\phi$. Desprezando $\tau_m$, que é bem menor que as constantes de
+tempo da haste, e aplicando a transformada de Laplace a~\eqref{eq:planta} com condições iniciais
+nulas,
+\begin{equation}
+  G(s)=\frac{\Phi(s)}{F(s)}=\frac{L/J}{s^2+(b/J)\,s-mgh/J}.
+  \label{eq:G}
+\end{equation}
+Com os valores da Tabela~\ref{tab:param},
+\[
+  \frac{L}{J}=\frac{0{,}212}{1{,}10\times10^{-3}}=192{,}7,\qquad
+  \frac{b}{J}=\frac{5\times10^{-4}}{1{,}10\times10^{-3}}=0{,}455,\qquad
+  \frac{mgh}{J}=\frac{0{,}145\times9{,}81\times0{,}069}{1{,}10\times10^{-3}}=89{,}23,
+\]
+e a função de transferência numérica é
+\begin{equation}
+  \boxed{\;G(s)=\frac{192{,}7}{s^2+0{,}455\,s-89{,}23}=\frac{192{,}7}{(s+9{,}68)(s-9{,}22)}\quad\left[\frac{\text{rad}}{\text{N}}\right].\;}
+  \label{eq:Gnum}
+\end{equation}
+Com o atuador, a planta completa é $G(s)/(\tau_m s+1)=G(s)/(0{,}03\,s+1)$, com um polo extra em
+$-33{,}3$~rad/s.
+
+\subsection{Ponto de operação e viabilidade}
+\label{sec:viabilidade}
+
+Para manter a haste parada em $\phi_r$, a hélice tem que equilibrar o torque da gravidade.
+Fazendo $\ddot\phi=\dot\phi=0$ em~\eqref{eq:planta}, obtém-se o empuxo de sustentação:
+\begin{equation}
+  F_h=-\frac{m g h \sin\phi_r}{L}.
+  \label{eq:Fh}
+\end{equation}
+\begin{itemize}
+  \item Para $\theta_r<90^\circ$ ($\phi_r<0$), $F_h>0$: o empuxo vem do sentido forte.
+  \item Para $\theta_r>90^\circ$, $F_h<0$: o empuxo vem do sentido reverso, mais fraco.
+\end{itemize}
+Como $|F_h|$ não pode passar do empuxo disponível em cada sentido, o maior desvio sustentável é
+\begin{equation}
+  |\phi|_{max}=\arcsin\!\left(\frac{|F_{lim}|\,L}{m g h}\right)\;\Rightarrow\;
+  \begin{cases}
+    \arcsin\!\left(\dfrac{0{,}088\times0{,}212}{0{,}145\times9{,}81\times0{,}069}\right)\approx 11{,}0^\circ & \text{(sentido forte)},\\[10pt]
+    \arcsin\!\left(\dfrac{0{,}039\times0{,}212}{0{,}145\times9{,}81\times0{,}069}\right)\approx 4{,}9^\circ & \text{(sentido reverso)}.
+  \end{cases}
+  \label{eq:phimax}
+\end{equation}
+Mesmo com a haste leve, o ventilador atual só sustenta a haste entre $79^\circ$ e $94{,}9^\circ$, e
+fora dessa faixa ela tomba. A Equação~\eqref{eq:phimax} também mostra como aumentar essa faixa:
+\begin{itemize}
+  \item reduzir $m\,h$: haste leve, sem eletrônica;
+  \item aumentar $L$: hélice no topo;
+  \item aumentar $F_{max}$ e $|F_{min}|$: ponte H sem queda de tensão.
+\end{itemize}
+A haste de MDF do v1 tinha $m\,h$ várias vezes maior, o que explica por que não se sustentou.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Análise da resposta}
+\label{sec:analise}
+
+\subsection{Malha aberta}
+
+Os polos de~\eqref{eq:Gnum} são $p_1=-9{,}68$ e $p_2=+9{,}22$~rad/s (Figura~\ref{fig:polos}). O polo no
+semiplano direito torna a planta \textbf{instável em malha aberta}: qualquer desvio cresce com
+$e^{9{,}22\,t}$, ou seja, com constante de tempo de $1/9{,}22\approx0{,}11$~s. A
+Figura~\ref{fig:resposta}(a) mostra que, partindo de $\phi_0=1^\circ$ sem controle, a haste bate no
+piso ($24^\circ$) em 0,42~s pelo modelo não linear. O modelo linear dá praticamente a mesma curva até
+cerca de $15^\circ$. Isso coincide com o observado no v1, em que a haste caía em menos de um segundo
+para qualquer lado.
+
+Consequências para o controle:
+\begin{itemize}
+  \item o controlador tem que estabilizar a planta, e não só melhorar o seu desempenho;
+  \item a malha fechada precisa ser bem mais rápida que 9,22~rad/s;
+  \item o período de amostragem precisa ser bem menor que 0,11~s. Com $T_s=5$~ms há cerca de 22
+    amostras por constante de tempo.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{fig_analise_polos.png}
+\caption{Polos de malha aberta e de malha fechada com o PID projetado na Seção~\ref{sec:projeto},
+sem e com a dinâmica do atuador ($\tau_m=0{,}03$~s), e o zero introduzido pela parte PI.}
+\label{fig:polos}
+\end{figure}
+
+\subsection{Malha fechada com o controlador projetado}
+
+Com o PID da Seção~\ref{sec:projeto}, cujo termo derivativo atua sobre a medida, a malha fechada sem
+$\tau_m$ tem os polos alocados em $-16$ e $-7{,}2\pm j3{,}49$~rad/s. A resposta ao degrau de
+referência (Figura~\ref{fig:resposta}(b)) tem:
+\begin{itemize}
+  \item tempo de subida (10--90\,\%) de 0,09~s;
+  \item acomodação (2\,\%) em 0,81~s;
+  \item sobressinal de 47\,\%.
+\end{itemize}
+O sobressinal, alto para polos com $\zeta=0{,}9$, vem do zero da parte PI em $-K_i/K_p=-2{,}67$~rad/s
+\cite{franklin}. Para um degrau de $1^\circ$, ele vale $0{,}47^\circ$.
+
+\textbf{Efeito do atuador.} Incluindo $\tau_m=0{,}03$~s, os polos dominantes vão para $-7{,}45\pm
+j1{,}69$, e surge um par mais rápido e menos amortecido em $-9{,}44\pm j22{,}3$ ($\zeta\approx0{,}39$).
+O sobressinal sobe para 62\,\%, com uma oscilação rápida no sinal de controle
+(Figura~\ref{fig:resposta}(c)). O sistema continua estável. Se o $\tau_m$ medido no v2 for maior, os
+ganhos serão recalculados com a planta de terceira ordem.
+
+\textbf{Sinal de controle e saturação.} No instante do degrau, $u$ salta $K_p\,\Delta\phi_r$
+(Figura~\ref{fig:resposta}(c)). Pela simulação linear com $\tau_m$:
+\begin{itemize}
+  \item $u$ atinge $F_{max}=0{,}088$~N com um degrau de só $2{,}5^\circ$;
+  \item $u$ atinge $|F_{min}|=0{,}039$~N com um degrau de só $1{,}1^\circ$ para o lado reverso.
+\end{itemize}
+Logo, em operação normal (partida pela mão, toques) o atuador \textbf{vai saturar}, e o comportamento
+real só pode ser previsto pela simulação não linear da Seção~\ref{sec:simulacao}. É essa saturação
+que torna necessário o \textit{anti-windup}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig_analise_resposta.png}
+\caption{(a) Queda em malha aberta a partir de $1^\circ$. (b) Resposta linear de $\phi$ a um degrau de
+referência e (c) sinal de controle $u$ para um degrau de $1^\circ$, sem e com a dinâmica do atuador.
+O valor final de $u$ é negativo porque $\phi_r=+1^\circ$ exige empuxo de sustentação
+$F_h=-0{,}008$~N~\eqref{eq:Fh}.}
+\label{fig:resposta}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Objetivos de controle}
+\label{sec:objetivos}
+
+Com base no modelo e nas limitações medidas, os objetivos da Tabela~\ref{tab:objetivos} substituem as
+metas preliminares da proposta (TP1).
+
+\begin{table}[H]
+\centering\small
+\caption{Objetivos de controle (protótipo v2).}
+\label{tab:objetivos}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Requisito} & \textbf{Meta} \\
+\midrule
+Estabilidade & estabilizar a planta instável (polo em $+9{,}22$~rad/s), com todos os polos de malha fechada com parte real $\le -7$~rad/s \\
+Faixa de referência & $86^\circ \le \theta_r \le 93^\circ$, dos dois lados da vertical, definida pela serial ou pelo botão B1 \\
+Erro em regime & $|e_{ss}| \le 1^\circ$ (nulo no modelo, pela ação integral) \\
+Segurança & a haste não deve sair da região sustentável ($79^\circ$ a $94{,}9^\circ$ com o ventilador atual) \\
+Sobressinal & $\le 3^\circ$ após degrau de referência, toque ou soltura pela mão \\
+Acomodação & entrada definitiva na faixa de $\pm2^\circ$ em menos de 1,5~s \\
+Rejeição de perturbação & recuperar toques de até 0,005~N$\cdot$m durante 0,2~s sem tombar \\
+\textit{Anti-windup} & integração limitada com $\max F_h \le I_{max} \le F_{max}$ e $F_{min} \le I_{min} \le \min F_h$; comparar com e sem a técnica \\
+Atuador & bidirecional, com inversões bruscas sem aquecimento excessivo do \textit{driver} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Projeto do controlador}
+\label{sec:projeto}
+
+\subsection{PID por alocação de polos}
+
+O controlador é um PID com o termo derivativo aplicado à medida, e não ao erro:
+\begin{equation}
+  u(t)=K_p\,e(t)+K_i\!\int_0^t e(\tau)\,d\tau-K_d\,\dot\phi(t),\qquad e=\phi_r-\phi.
+  \label{eq:pid}
+\end{equation}
+Derivar a medida evita o impulso no sinal de controle a cada degrau de referência \cite{astrom}. No
+AeroPêndulo, $\dot\phi$ é medido diretamente pelo giroscópio, e assim não é preciso derivar
+numericamente um sinal ruidoso.
+
+Com $G(s)$ de~\eqref{eq:G}, a equação característica da malha fechada é
+\[
+  s\,(s^2+\tfrac{b}{J}s-\tfrac{mgh}{J})+\tfrac{L}{J}(K_d s^2+K_p s+K_i)=0,
+\]
+ou seja,
+\begin{equation}
+  s^3+\Big(\frac{b}{J}+\frac{L}{J}K_d\Big)s^2+\Big(\frac{L}{J}K_p-\frac{mgh}{J}\Big)s+\frac{L}{J}K_i=0.
+  \label{eq:caract}
+\end{equation}
+Como há três ganhos e três coeficientes, os três polos podem ser alocados livremente
+\cite{ogata,franklin}. Os polos desejados são:
+\begin{itemize}
+  \item um par dominante com $\omega_n=8$~rad/s e $\zeta=0{,}9$, com pouco sobressinal e frequência
+    da ordem da do polo instável;
+  \item um polo real em $-\alpha\omega_n=-16$~rad/s ($\alpha=2$), mais rápido que o par dominante.
+\end{itemize}
+O polinômio desejado é
+\[
+  (s^2+2\zeta\omega_n s+\omega_n^2)(s+\alpha\omega_n)=s^3+30{,}4\,s^2+294{,}4\,s+1024.
+\]
+Igualando os coeficientes a~\eqref{eq:caract},
+\begin{equation}
+  \begin{aligned}
+  K_d&=\frac{J}{L}\Big(30{,}4-\frac{b}{J}\Big)=\frac{30{,}4-0{,}455}{192{,}7}=0{,}155~\text{N}\cdot\text{s/rad},\\
+  K_p&=\frac{J}{L}\Big(294{,}4+\frac{mgh}{J}\Big)=\frac{294{,}4+89{,}23}{192{,}7}=1{,}991~\text{N/rad},\\
+  K_i&=\frac{J}{L}\,1024=\frac{1024}{192{,}7}=5{,}313~\text{N}/(\text{rad}\cdot\text{s}).
+  \end{aligned}
+  \label{eq:ganhos}
+\end{equation}
+São os mesmos ganhos do estudo de \textit{anti-windup} \cite{equipe}. A análise da
+Seção~\ref{sec:analise} usou esses valores.
+
+\subsection{\textit{Windup} e a técnica de integração limitada}
+\label{sec:aw}
+
+\textbf{O problema.} Quando o atuador satura, a saída da planta deixa de responder a aumentos de $u$.
+Se o erro continua com o mesmo sinal, o integrador continua acumulando, o que se chama
+\textit{windup}. Quando o erro finalmente muda de sinal, o integrador ainda está muito carregado e
+mantém o atuador saturado por um bom tempo, o que gera grandes sobressinais ou até instabilidade
+\cite{astrom,visioli}. No AeroPêndulo isso acontece naturalmente na partida: enquanto a mão segura a
+haste longe da referência, o ventilador fica saturado e o integrador cresce sem efeito. Como a planta
+é instável e o atuador é fraco e assimétrico, um sobressinal grande leva a haste para fora da região
+sustentável da Equação~\eqref{eq:phimax}, e ela tomba.
+
+\textbf{Técnicas usuais} \cite{astrom,visioli}:
+\begin{itemize}
+  \item \textbf{integração condicional} (\textit{clamping}): o integrador é congelado enquanto o
+    atuador está saturado e o erro tende a aumentar a saturação;
+  \item \textbf{retrocálculo} (\textit{back-calculation}): a diferença entre o sinal saturado e o
+    calculado realimenta o integrador com um ganho $1/T_t$, o que exige escolher $T_t$;
+  \item \textbf{integração limitada}: o próprio \emph{estado} do integrador é limitado a uma faixa
+    $[I_{min},I_{max}]$, escolhida a partir do valor que ele deve ter em regime.
+\end{itemize}
+
+\textbf{Integração limitada no AeroPêndulo.} Em regime, $\dot\phi=0$ e $e=0$, e~\eqref{eq:pid} dá
+$u_{ss}=I_{ss}$. Pela Equação~\eqref{eq:Fh}, $I_{ss}=F_h$. O integrador só precisa, portanto, cobrir a
+faixa de empuxos de sustentação da faixa de operação. Limitá-lo mais perto disso do que da faixa do
+atuador impede o acúmulo excessivo, sem criar erro de regime. A regra de projeto do estudo anterior
+\cite{equipe} é: os limites devem conter $F_h$ em toda a faixa de referências e ficar dentro da faixa
+do atuador, com margem $\mu=25\,\%$. Com $86^\circ\le\theta_r\le93^\circ$, a
+Equação~\eqref{eq:Fh} dá $-0{,}024\le F_h\le0{,}032$~N, e
+\begin{equation}
+  \begin{aligned}
+  I_{max}&=\min\big(F_{max},\,(1+\mu)\max F_h\big)=\min(0{,}088;\;0{,}0404)=0{,}0404~\mathrm{N},\\
+  I_{min}&=\max\big(F_{min},\,(1+\mu)\min F_h\big)=\max(-0{,}039;\;-0{,}0303)=-0{,}0303~\mathrm{N}.
+  \end{aligned}
+  \label{eq:limites}
+\end{equation}
+Comparada às outras técnicas, a integração limitada não exige parâmetro de sintonia além dos limites,
+que têm significado físico. Ela é uma linha de código no \textit{firmware}.
+
+\subsection{Discretização}
+
+O controlador roda a $T_s=5$~ms. O polo mais rápido da malha fechada, $-16$~rad/s, corresponde a
+$16\,T_s=0{,}08$, e o tempo de subida de 0,09~s corresponde a cerca de 17 amostras. Por isso, a
+discretização por Euler preserva bem o projeto contínuo \cite{franklin}. A lei implementada é
+\begin{equation}
+  I[k]=\min\!\Big(\max\big(I[k-1]+K_iT_s\,e[k],\;I_{min}\big),\;I_{max}\Big),\qquad
+  u[k]=K_p\,e[k]+I[k]-K_d\,\omega[k],
+  \label{eq:il}
+\end{equation}
+em que $\omega$ é a taxa medida pelo giroscópio. Com $I_{min}=-\infty$ e $I_{max}=+\infty$, obtém-se o
+PID sem \textit{anti-windup}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Simulação}
+\label{sec:simulacao}
+
+\subsection{Modelo e cenário}
+
+O modelo não linear \eqref{eq:planta}--\eqref{eq:atuador} foi simulado com o PID digital
+\eqref{eq:il}, $T_s=5$~ms, incluindo:
+\begin{itemize}
+  \item o seno da gravidade;
+  \item a dinâmica e a saturação assimétrica do atuador;
+  \item os batentes do piso.
+\end{itemize}
+
+\textbf{Cenário.} A haste parte em equilíbrio em $\theta_r=88^\circ$. Entre 0,5 e 2,0~s, uma ``mão'',
+modelada como mola e amortecedor, segura a haste em $85^\circ$ e depois a solta, como na partida pelo
+botão. Três casos são comparados:
+\begin{itemize}
+  \item[(a)] atuador ideal, sem saturação;
+  \item[(b)] atuador medido ($-0{,}039\le F\le 0{,}088$~N), sem \textit{anti-windup};
+  \item[(c)] atuador medido, com integração limitada em $[-0{,}0303;\,0{,}0404]$~N.
+\end{itemize}
+
+\subsection{Resultados}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.84\textwidth]{fig_sim_angulo.png}
+\caption{Ângulo da haste na simulação não linear. Faixa cinza: a mão segura a haste em $85^\circ$.
+Tracejado: piso ($66^\circ$ e $114^\circ$); traço-ponto: vertical.}
+\label{fig:simang}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{fig_sim_controle.png}
+\caption{Sinal de controle calculado $u$ (acima) e termo integral $I$ (abaixo) nos casos com
+saturação.}
+\label{fig:simctrl}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Desempenho após a mão soltar a haste ($t=2{,}0$~s). $t_r$: tempo até entrar
+definitivamente na faixa de $\pm1^\circ$; IAE calculado a partir da soltura.}
+\label{tab:sim}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Caso} & $\theta_{max}$ ($^\circ$) & pico de $I$ (N) & $t_r$ (s) & IAE ($^\circ\cdot$s) & resultado \\
+\midrule
+(a) sem saturação & 95,5 & 0,198 & 0,53 & 2,0 & recupera \\
+(b) saturação, sem AW & 114,0 & 0,348 & $\infty$ & 72,7 & \textbf{tomba} \\
+(c) saturação + IL & 89,2 & 0,040 & 0,22 & 0,4 & recupera \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Discussão.}
+\begin{itemize}
+  \item \textbf{Sem \textit{anti-windup} (b).} Enquanto a mão segura a haste, o integrador sobe de
+    0,016 para 0,348~N, quase 4 vezes o empuxo máximo (Figura~\ref{fig:simctrl}). Ao soltar, esse
+    excesso mantém o ventilador saturado no sentido forte. A haste ultrapassa a vertical e passa de
+    $94{,}9^\circ$, onde o empuxo reverso de 0,039~N não basta para trazê-la de volta, e ela tomba.
+  \item \textbf{Com integração limitada (c).} O integrador para em 0,0404~N. A haste sobe só até
+    $89{,}2^\circ$, sem cruzar a vertical, e volta à faixa de $\pm1^\circ$ em 0,22~s. Isso atende aos
+    objetivos de sobressinal, acomodação e segurança da Tabela~\ref{tab:objetivos}.
+  \item \textbf{Caso ideal (a).} Mesmo com atuador ilimitado, o integrador comum cresce e leva a haste
+    a $95{,}5^\circ$, além do limite sustentável do atuador real.
+  \item \textbf{Mão do outro lado.} Com a mão segurando a haste em $90^\circ$, o \textit{windup} ocorre
+    no sentido oposto:
+    \begin{itemize}
+      \item sem \textit{anti-windup}, o integrador desce até $-0{,}191$~N e a haste tomba para
+        $66^\circ$;
+      \item com integração limitada, ela fica entre $86{,}1^\circ$ e $89{,}5^\circ$ e se recupera em
+        0,29~s.
+    \end{itemize}
+  \item \textbf{Tempo segurando a haste.} Com a mão segurando por 0,5, 1,5 ou 2,5~s, o caso (c) responde
+    sempre igual. Sem \textit{anti-windup}, o pico do integrador cresce com o tempo (0,129, 0,348 e
+    0,566~N), e a haste tomba nos três casos.
+\end{itemize}
+
+\textbf{Sensibilidade ao limite superior.} A Tabela~\ref{tab:sens} e a Figura~\ref{fig:sens} repetem
+o caso (c) variando $I_{max}$:
+\begin{itemize}
+  \item limitar o integrador à faixa do atuador ($I_{max}=F_{max}$) já evita a queda, mas a haste chega
+    a $92{,}7^\circ$, perto do limite;
+  \item quanto mais perto de $F_h$, menor o sobressinal;
+  \item abaixo de $F_h$, aparece erro de regime.
+\end{itemize}
+Isso confirma a regra~\eqref{eq:limites}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{fig_sim_sensibilidade.png}
+\caption{Ângulo da haste com integração limitada para diferentes valores de $I_{max}$ ($I_{min}=-0{,}0303$~N).}
+\label{fig:sens}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Efeito do limite superior $I_{max}$ ($F_h=0{,}016$~N em $\theta_r=88^\circ$, $F_{max}=0{,}088$~N).}
+\label{tab:sens}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$I_{max}$ (N) & $\theta_{max}$ ($^\circ$) & $t_r$ (s) & erro final ($^\circ$) & resultado \\
+\midrule
+sem limite & 114,0 & $\infty$ & 26,0 & tomba \\
+0,0883 ($=F_{max}$) & 92,7 & 0,70 & 0,00 & recupera \\
+0,0404 (projeto) & 89,2 & 0,22 & 0,00 & recupera \\
+0,0250 & 88,6 & 0,07 & 0,00 & recupera \\
+0,0100 ($<F_h$) & 88,0 & 0,08 & $-0{,}23$ & erro de regime \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Modelo em Simulink}
+
+O modelo \texttt{aeropendulo.slx} implementa \eqref{eq:planta}, \eqref{eq:atuador} e \eqref{eq:il}
+com blocos padrão (Figura~\ref{fig:simulink}). O integrador discreto (\textit{Discrete-Time
+Integrator}) tem limites de saída, que restringem o \emph{estado} do integrador: é exatamente a
+integração limitada. O solver é de passo fixo (\texttt{ode4}, 0,5~ms). O modelo é gerado pelo
+\textit{script} \texttt{simulacao/cria\_modelo\_aeropendulo.m}, e \texttt{roda\_simulink.m} compara
+os três casos com a simulação por \textit{script} (\texttt{compara\_casos.m}, compatível com MATLAB e
+GNU Octave), que gerou as figuras desta seção.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=6mm and 8mm, font=\footnotesize]
+  \node (ref) {$\phi_r$};
+  \node[sumc, right=5mm of ref] (s1) {};
+  \node[blk, right=of s1, minimum width=26mm] (pid) {PID discreto\\$T_s=5$ ms, IL $[I_{min},I_{max}]$};
+  \node[blk, right=of pid, minimum width=16mm] (sat) {Saturação\\$[F_{min},F_{max}]$};
+  \node[blk, right=of sat, minimum width=16mm] (mot) {$\dfrac{1}{\tau_m s+1}$};
+  \node[sumc, right=7mm of mot] (s2) {};
+  \node[blk, right=7mm of s2, minimum width=22mm] (rod) {Haste\\não linear};
+  \node[right=6mm of rod] (out) {$\phi$};
+  \node[above=5mm of s2] (d) {$\tau_d$ (toque, mão)};
+  \node[blk, below=8mm of pid, minimum width=26mm] (zoh) {ZOH ($\phi$, $\dot\phi$)};
+  \draw[sig] (ref) -- (s1);
+  \draw[sig] (s1) -- node[above]{$e$} (pid);
+  \draw[sig] (pid) -- node[above]{$u$} (sat);
+  \draw[sig] (sat) -- (mot);
+  \draw[sig] (mot) -- node[above]{$LF$} (s2);
+  \draw[sig] (d) -- (s2);
+  \draw[sig] (s2) -- (rod);
+  \draw[sig] (rod) -- coordinate (tap) (out);
+  \draw[sig] (tap) |- (zoh);
+  \draw[sig] (zoh) -| node[pos=0.95, left]{$-$} (s1);
+  \draw[sig] (zoh.north) -- node[right]{$\dot\phi$ (D)} (pid.south);
+\end{tikzpicture}}
+\caption{Estrutura do modelo em Simulink.}
+\label{fig:simulink}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Implementação e resultados experimentais}
+\label{sec:implementacao}
+
+\subsection{\textit{Firmware}}
+
+O \textit{firmware} foi escrito em C, com a HAL da ST e sem RTOS, e roda um laço fixo de 200~Hz:
+\begin{enumerate}
+  \item lê a IMU (±4~g, ±500~°/s, filtro interno de 41~Hz);
+  \item estima o ângulo com o filtro complementar \cite{euston}:
+    \[
+      \hat\theta[k]=\alpha_c\big(\hat\theta[k-1]+\omega[k]T_s\big)+(1-\alpha_c)\,\theta_{acc}[k],
+      \qquad \theta_{acc}=\operatorname{atan2}(a_{up},a_{side}),\quad \alpha_c=\frac{0{,}5}{0{,}5+T_s}.
+    \]
+    O giroscópio domina nas altas frequências, onde o acelerômetro é perturbado pela vibração e pela
+    aceleração tangencial. O acelerômetro corrige a deriva do giroscópio nas baixas frequências, com
+    constante de tempo de 0,5~s;
+  \item calcula o PID~\eqref{eq:il};
+  \item converte $u$ em PWM e envia a telemetria a 50~Hz.
+\end{enumerate}
+O trecho central do controlador é:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+float pid_step(pidc_t *c, float theta, float rate, float dt)
+{
+    float e = c->ref - theta;
+    c->i = clamp(c->i + c->ki * dt * e, c->i_min, c->i_max);   /* limited integration */
+    c->u = c->kp * e + c->i - c->kd * rate;                      /* D on the gyro rate  */
+    c->u_sat = clamp(c->u, c->u_min, c->u_max);                  /* actuator limits     */
+    return c->u_sat;
+}
+\end{lstlisting}
+\end{minipage}
+
+\textbf{Do empuxo ao PWM.} O \textit{firmware} trabalha com $u$ normalizado em $[-1,1]$ e ângulos em
+graus. A razão cíclica aplicada é
+\[
+  d=\operatorname{sinal}(u)\,\big(d_{zm}+(1-d_{zm})\,|u|\big),
+\]
+que pula a zona morta $d_{zm}$ do motor. Admitindo empuxo aproximadamente linear em $u$ após essa
+compensação, com $u=1\leftrightarrow F_{max}$, os ganhos~\eqref{eq:ganhos} correspondem a:
+\begin{itemize}
+  \item $K_p\approx0{,}39$/°, $K_i\approx1{,}05$/(°$\cdot$s) e $K_d\approx0{,}031$/(°/s);
+  \item limites do integrador $I\in[-0{,}34;\,0{,}46]$.
+\end{itemize}
+Como o sentido reverso tem menos da metade do empuxo, a conversão deve usar a curva de cada sentido,
+isto é, um ganho maior para $u<0$.
+
+\textbf{Ajustes sem regravar a placa.} A referência, os ganhos, os limites do integrador, os limites do
+atuador, a zona morta e o teto de PWM são alterados pela serial (\texttt{ref}, \texttt{pid},
+\texttt{ilim}, \texttt{ulim}, \texttt{dz}, \texttt{dmax}). Isso permite comparar, no mesmo ensaio, o controle com e sem
+integração limitada.
+
+\subsection{Resultados experimentais obtidos (v1)}
+
+\begin{itemize}
+  \item \textbf{Sensor, filtro e acionamento} foram validados na bancada (Tabela~\ref{tab:ensaios}). O
+    ângulo estimado acompanha a inclinação, com ruído de centésimos de grau.
+  \item \textbf{Malha aberta:} a haste cai em menos de 1~s para qualquer lado, como prevê a
+    Seção~\ref{sec:analise} (0,42~s a partir de $1^\circ$).
+  \item \textbf{Malha fechada:} com ganhos de bancada ($K_p=0{,}12$/°, $K_i=0{,}30$/(°$\cdot$s),
+    $K_d=0{,}010$/(°/s), em unidades normalizadas), o ventilador reagiu à inclinação no sentido
+    correto e nos dois lados. Esses ganhos são menores que os de projeto, para poupar o L9110H. O
+    controle não conseguiu sustentar a haste, pelas causas da Seção~\ref{sec:prototipo}.
+  \item \textbf{Comparação com o modelo:} o resultado é coerente com a Equação~\eqref{eq:phimax}. Com
+    $m\,h$ várias vezes maior que o da Tabela~\ref{tab:param}, o empuxo máximo medido (0,088~N) só
+    sustentaria a haste a poucos graus da vertical. Assim, o atuador ficava saturado quase o tempo
+    todo, situação em que o modelo também prevê a queda (caso b da Tabela~\ref{tab:sim}).
+\end{itemize}
+
+\pendente{Comparação quantitativa entre experimento e simulação, \textbf{incluindo o sinal de
+controle}, no protótipo v2. O procedimento já está pronto:
+\begin{enumerate}
+  \item atualizar os parâmetros medidos em \texttt{simulacao/parametros\_aeropendulo.m}, recalcular
+    os ganhos~\eqref{eq:ganhos} e os limites~\eqref{eq:limites} e carregá-los pela serial;
+  \item repetir o cenário da Seção~\ref{sec:simulacao} na bancada: segurar a haste em $85^\circ$,
+    apertar B1 e soltar, primeiro com integração limitada e depois sem;
+  \item gravar $\theta$, $\theta_r$, $u$ e o integrador pelo aplicativo do PC (CSV a 50~Hz) e
+    sobrepor às curvas simuladas;
+  \item comparar $\theta_{max}$, $t_r$, IAE e o pico do integrador com a Tabela~\ref{tab:sim}.
+\end{enumerate}
+Os resultados serão mostrados na apresentação (TP4) e anexados ao repositório.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Situação atual e mudanças previstas}
+\label{sec:situacao}
+
+A Tabela~\ref{tab:evolucao} resume como a proposta evoluiu, e a Tabela~\ref{tab:mudancas} lista o que
+ainda vai mudar quando o v2 estiver montado.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Evolução da proposta: TP1, protótipo construído (v1) e protótipo em montagem (v2).}
+\label{tab:evolucao}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright}X>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Item} & \textbf{Proposta (TP1)} & \textbf{Protótipo v1} & \textbf{Protótipo v2} \\
+\midrule
+Estrutura & PLA impresso em 3D & MDF com a Nucleo, o \textit{driver} e os fios embarcados & blocos de montar (Figura~\ref{fig:lego}), só com IMU e ventilador \\
+Sensor & acelerômetro no topo & IMU MPU-9250 & mesma IMU, perto do pivô \\
+\textit{Driver} & ponte H L9110S & L9110H (aquece nas inversões) & DRV8833 ou TB6612FNG (MOSFETs) \\
+Empuxo & dois sentidos & dois sentidos (9 gf / 4 gf) & dois sentidos, sem queda no \textit{driver} \\
+Alimentação & fonte 3--6 V & fonte 5 V / 2 A & fonte 5 V / 2 A, fora da haste \\
+Ligação com o PC & USB & cabo USB preso à haste & fio fino; Nucleo fora da haste \\
+Controlador & PID digital & PID 200 Hz, D pelo giroscópio, integração limitada & idem, ganhos de projeto \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!htb]
+\centering\small
+\caption{O que muda após a montagem do v2 e onde isso afeta este relatório.}
+\label{tab:mudancas}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.30\textwidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Mudança} & \textbf{Efeito} \\
+\midrule
+Nova ponte H (DRV8833 ou TB6612FNG) & novas curvas de empuxo, $F_{max}$, $F_{min}$ e zona morta; deve aumentar o empuxo, principalmente o reverso; teto de PWM em 100\,\% \\
+Estrutura em blocos de montar & novos $m$, $h$, $L$, $J$; logo, nova $G(s)$~\eqref{eq:Gnum} e nova faixa sustentável~\eqref{eq:phimax} \\
+Parâmetros medidos & ganhos recalculados por~\eqref{eq:ganhos}, limites por~\eqref{eq:limites} e simulação refeita com os \textit{scripts} do repositório \\
+\textit{Firmware} & voltar ao padrão bidirecional (\texttt{ulim -1 1}, $I_{min}<0$); conferir o sinal do motor (\texttt{msign}) após religar \\
+Ensaios & resposta com e sem integração limitada, comparada à simulação com o sinal de controle \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Cronograma até a apresentação.}
+\begin{itemize}
+  \item \textbf{11/12:} entrega deste relatório (TP3).
+  \item \textbf{12/12:} compra da ponte H e montagem do ventilador e da IMU na estrutura de blocos.
+  \item \textbf{12 e 13/12:} ensaios de motor e empuxo nos dois sentidos; identificação de $m$, $h$,
+    $L$, $J$ e $\tau_m$; novos ganhos.
+  \item \textbf{13/12:} ensaios em malha fechada, com e sem \textit{anti-windup}.
+  \item \textbf{14 ou 16/12:} apresentação, teste de funcionamento e arguição (TP4).
+\end{itemize}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Conclusões}
+
+\begin{itemize}
+  \item \textbf{Modelo.} O AeroPêndulo é uma planta instável de segunda ordem,
+    $G(s)=192{,}7/(s^2+0{,}455s-89{,}23)$, com polo instável em $+9{,}22$~rad/s, e cai em menos de
+    meio segundo sem controle.
+  \item \textbf{Viabilidade.} O empuxo disponível limita a região sustentável a poucos graus da
+    vertical, e o sentido reverso é o fator limitante.
+  \item \textbf{Projeto.} O PID com derivada pela medida, projetado por alocação de polos, estabiliza
+    a planta. A análise linear mostrou o efeito do zero da parte PI e da dinâmica do atuador, e que o
+    atuador satura com degraus de poucos graus.
+  \item \textbf{\textit{Anti-windup}.} Na simulação não linear com o atuador medido, a integração
+    limitada é decisiva. Sem ela, a partida pela mão leva a haste além do limite do empuxo reverso, e
+    ela tomba. Com ela, a haste se recupera nos dois sentidos, com sobressinal de $1{,}2^\circ$ e
+    recuperação em 0,22~s.
+  \item \textbf{Prática.} O protótipo v1 validou o sensor, o \textit{firmware}, o acionamento
+    bidirecional e as ferramentas de ensaio. Ele também mostrou, na prática, as limitações previstas
+    pelo modelo: a estrutura pesada e a ponte H bipolar impediram o equilíbrio. O v2 corrige as duas,
+    com estrutura em blocos de montar só com o ventilador e a IMU e com ponte H de MOSFETs, e
+    completará a comparação experimental com a simulação.
+\end{itemize}
+
+\begin{thebibliography}{99}\small
+\bibitem{ogata} K. Ogata, \textit{Engenharia de Controle Moderno}, 5.\textsuperscript{a} ed. São Paulo: Pearson, 2010.
+\bibitem{franklin} G. F. Franklin, J. D. Powell, A. Emami-Naeini, \textit{Sistemas de Controle para Engenharia}, 6.\textsuperscript{a} ed. Porto Alegre: Bookman, 2013.
+\bibitem{astrom} K. J. Åström, T. Hägglund, \textit{Advanced PID Control}. Research Triangle Park: ISA, 2006.
+\bibitem{visioli} A. Visioli, \textit{Practical PID Control}. London: Springer, 2006.
+\bibitem{euston} M. Euston, P. Coote, R. Mahony, J. Kim, T. Hamel, ``A complementary filter for attitude estimation of a fixed-wing UAV'', \textit{IEEE/RSJ IROS}, 2008, pp. 340--345.
+\bibitem{tp1} D. B. N. Buente, J. P. P. A. Santos, ``AeroPêndulo: proposta do projeto'' (TP1), ENGC54, UFBA, 2026.
+\bibitem{equipe} D. B. N. Buente, J. P. P. A. Santos, ``\textit{Anti-windup} por integração limitada aplicado ao controle de ângulo de um aeropêndulo'', trabalho AS, ENGC54, UFBA, 2026.
+\bibitem{st} STMicroelectronics, \textit{UM1724 -- STM32 Nucleo-64 boards user manual}.
+\bibitem{mpu} InvenSense, \textit{MPU-9250 Product Specification}, rev. 1.1, 2016.
+\bibitem{l9110} ASIC Advance Technology, \textit{L9110 -- 2-channel motor driver}, folha de dados.
+\bibitem{drv8833} Texas Instruments, \textit{DRV8833 Dual H-Bridge Motor Driver}, folha de dados SLVSAR1.
+\bibitem{tb6612} Toshiba, \textit{TB6612FNG Driver IC for Dual DC Motor}, folha de dados.
+\bibitem{repo} J. P. Penelu, D. Buente, \textit{Repositório do projeto AeroPêndulo}. Disponível em: \repo.
+\end{thebibliography}
+
+\end{document}
