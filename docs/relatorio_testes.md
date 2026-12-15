@@ -714,3 +714,46 @@ O plano de ensino também pede, no relatório final (TP3):
 - OK — inicio do empuxo (> 1 g): 80 %
 - OK — empuxo maximo medido: 4 g = 39 mN em 90 %, normal (motor +)
 - **FALHA** — temperatura do modulo aceitavel: não
+
+### 2026-12-15 12:16 — `teste_bancada.py placa` (COM3) — APROVADO
+
+- OK — console responde: 16 linhas no help
+- OK — status responde: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
+- OK — telemetria D a 50 Hz: 101 linhas em 2 s (esperado ~100)
+
+### 2026-12-15 12:16 — `teste_bancada.py imu` (COM3) — REPROVADO
+
+- OK — IMU no barramento I2C: 0x68
+- OK — IMU inicializada: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
+- OK — amostras a 20 Hz: 62 em 3 s (esperado ~60)
+- OK — modulo da gravidade: |a| = 0.975 g (ax -0.116, ay -0.110, az +0.962)
+- **FALHA** — ruido do acelerometro: desvio max 0.1069 g (limite 0,01)
+- **FALHA** — bias do giroscopio apos cal: gx +1.73, gy +1.58, gz -5.42 dps (limite 0,5)
+- **FALHA** — ruido do giroscopio: desvio max 29.351 dps (limite 0,3)
+- OK — sem erros de leitura I2C: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
+
+### 2026-12-15 12:17 — `teste_bancada.py imu` (COM3) — APROVADO
+
+- OK — IMU no barramento I2C: 0x68
+- OK — IMU inicializada: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
+- OK — amostras a 20 Hz: 61 em 3 s (esperado ~60)
+- OK — modulo da gravidade: |a| = 0.989 g (ax -0.985, ay -0.086, az -0.037)
+- OK — ruido do acelerometro: desvio max 0.0017 g (limite 0,01)
+- OK — bias do giroscopio apos cal: gx +0.01, gy -0.01, gz -0.01 dps (limite 0,5)
+- OK — ruido do giroscopio: desvio max 0.134 dps (limite 0,3)
+- OK — sem erros de leitura I2C: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
+
+### 2026-12-15 12:19 — `teste_bancada.py eixos` (COM3) — REPROVADO
+
+- OK — eixo vertical encontrado: +y = +1.024 g
+- OK — inclinacao suficiente: x = -0.344 g (precisa > 0,25)
+- OK — vertical = 90 graus: theta_acc = 90.0
+- **FALHA** — inclinar para o empuxo aumenta theta: theta_acc = 67.8 (precisa > 105)
+- OK — giroscopio coerente com acelerometro: theta_gyro 67.6 x theta_acc 67.8 (dif. < 5)
+- OK — comando de eixos: axes +y +x -z
+
+### 2026-12-15 12:20 — `teste_bancada.py placa` (COM3) — APROVADO
+
+- OK — console responde: 16 linhas no help
+- OK — status responde: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
+- OK — telemetria D a 50 Hz: 101 linhas em 2 s (esperado ~100)

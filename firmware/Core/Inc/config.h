@@ -27,12 +27,12 @@
  * SIDE : accelerometer axis perpendicular to the rod, in the swing plane
  * GYRO : gyroscope axis parallel to the pivot (line between the two feet)
  */
-#define AXIS_UP_DEFAULT     2       /* measured on the rod: axes +z -y +x */
+#define AXIS_UP_DEFAULT     1       /* measured on the v2 Lego tower: axes +y +x -z */
 #define SIGN_UP_DEFAULT     (+1)
-#define AXIS_SIDE_DEFAULT   1
-#define SIGN_SIDE_DEFAULT   (-1)
-#define AXIS_GYRO_DEFAULT   0
-#define SIGN_GYRO_DEFAULT   (+1)
+#define AXIS_SIDE_DEFAULT   0
+#define SIGN_SIDE_DEFAULT   (+1)
+#define AXIS_GYRO_DEFAULT   2
+#define SIGN_GYRO_DEFAULT   (-1)
 
 /* ---- Angle estimation ---- */
 #define COMP_TAU_S          0.5f    /* complementary filter time constant */
