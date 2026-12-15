@@ -17,6 +17,11 @@
 
 /* ---- I2C ---- */
 #define I2C_TIMING_100K     0x10909CECu   /* 100 kHz with PCLK1 = 80 MHz */
+#define I2C_DIGITAL_FILTER  8       /* ignore spikes shorter than 8 / 80 MHz = 100 ns (motor noise) */
+#define I2C_TIMEOUT_MS      3       /* a 14-byte read takes ~1.5 ms at 100 kHz */
+#define IMU_FAIL_RECOVER    3       /* consecutive failed reads before freeing the I2C bus */
+#define IMU_FAIL_STOP       10      /* 50 ms without the IMU in run mode: motor off */
+#define IMU_FAIL_REINIT     40      /* 200 ms without the IMU: configure the sensor again */
 
 /* ---- PWM (TIM3 and TIM4 at 80 MHz, PSC = 0) ---- */
 #define PWM_ARR             3999u   /* 80 MHz / 4000 = 20 kHz (inaudible) */

@@ -105,12 +105,15 @@ static void uart2_init(void)
 }
 
 /* I2C1: PB8 = SCL (D15), PB9 = SDA (D14) */
-static void i2c1_init(void)
+#define I2C_SCL GPIO_PIN_8
+#define I2C_SDA GPIO_PIN_9
+
+static bool i2c1_setup(void)
 {
     GPIO_InitTypeDef g = {0};
 
     __HAL_RCC_I2C1_CLK_ENABLE();
-    g.Pin       = GPIO_PIN_8 | GPIO_PIN_9;
+    g.Pin       = I2C_SCL | I2C_SDA;
     g.Mode      = GPIO_MODE_AF_OD;
     g.Pull      = GPIO_PULLUP;      /* the Grove module also has pull-ups */
     g.Speed     = GPIO_SPEED_FREQ_HIGH;
@@ -124,9 +127,57 @@ static void i2c1_init(void)
     hi2c1.Init.DualAddressMode  = I2C_DUALADDRESS_DISABLE;
     hi2c1.Init.GeneralCallMode  = I2C_GENERALCALL_DISABLE;
     hi2c1.Init.NoStretchMode    = I2C_NOSTRETCH_DISABLE;
-    if (HAL_I2C_Init(&hi2c1) != HAL_OK)
+    return HAL_I2C_Init(&hi2c1) == HAL_OK
+        && HAL_I2CEx_ConfigAnalogFilter(&hi2c1, I2C_ANALOGFILTER_ENABLE) == HAL_OK
+        && HAL_I2CEx_ConfigDigitalFilter(&hi2c1, I2C_DIGITAL_FILTER) == HAL_OK;
+}
+
+static void i2c1_init(void)
+{
+    if (!i2c1_setup())
         error_handler();
-    HAL_I2CEx_ConfigAnalogFilter(&hi2c1, I2C_ANALOGFILTER_ENABLE);
+}
+
+static void delay_us(uint32_t us)
+{
+    for (volatile uint32_t i = 0; i < us * 16u; i++) {
+        /* ~1 us per 16 iterations at 80 MHz */
+    }
+}
+
+/* Noise from the motor can leave the IMU in the middle of a byte, holding SDA low:
+ * the peripheral then times out forever. Clock SCL by hand until SDA is released,
+ * send a STOP and restart I2C1. A failed restart is left to the caller's retries. */
+void board_i2c_recover(void)
+{
+    GPIO_InitTypeDef g = {0};
+
+    HAL_I2C_DeInit(&hi2c1);
+    HAL_GPIO_WritePin(GPIOB, I2C_SCL | I2C_SDA, GPIO_PIN_SET);
+    g.Pin   = I2C_SCL | I2C_SDA;
+    g.Mode  = GPIO_MODE_OUTPUT_OD;
+    g.Pull  = GPIO_PULLUP;
+    g.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(GPIOB, &g);
+    delay_us(5);
+
+    for (int k = 0; k < 9 && HAL_GPIO_ReadPin(GPIOB, I2C_SDA) == GPIO_PIN_RESET; k++) {
+        HAL_GPIO_WritePin(GPIOB, I2C_SCL, GPIO_PIN_RESET);
+        delay_us(5);
+        HAL_GPIO_WritePin(GPIOB, I2C_SCL, GPIO_PIN_SET);
+        delay_us(5);
+    }
+    /* STOP: SDA rises while SCL is high */
+    HAL_GPIO_WritePin(GPIOB, I2C_SCL, GPIO_PIN_RESET);
+    delay_us(5);
+    HAL_GPIO_WritePin(GPIOB, I2C_SDA, GPIO_PIN_RESET);
+    delay_us(5);
+    HAL_GPIO_WritePin(GPIOB, I2C_SCL, GPIO_PIN_SET);
+    delay_us(5);
+    HAL_GPIO_WritePin(GPIOB, I2C_SDA, GPIO_PIN_SET);
+    delay_us(5);
+
+    i2c1_setup();
 }
 
 /* fan PWM at 20 kHz on two timers (no single timer reaches both pins):

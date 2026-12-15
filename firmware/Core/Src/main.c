@@ -27,7 +27,9 @@ static mode_t_ mode = MODE_IDLE;
 static imu_raw_t raw;
 static imu_angle_t ang;
 static bool imu_ok;
-static int imu_errors;
+static int imu_errors;      /* failed reads since reset */
+static int imu_fail_run;    /* consecutive failed reads */
+static int imu_recoveries;  /* I2C bus recoveries since reset */
 
 /* ramp test state */
 static int ramp_step;
@@ -110,8 +112,9 @@ static void print_help(void)
 
 static void print_status(void)
 {
-    serial_printf("IMU: %s (WHO_AM_I 0x%02X) at 0x%02X, errors %d\r\n",
-                  imu_ok ? imu_name() : "NOT FOUND", imu_whoami(), imu_address(), imu_errors);
+    serial_printf("IMU: %s (WHO_AM_I 0x%02X) at 0x%02X, errors %d, recoveries %d\r\n",
+                  imu_ok ? imu_name() : "NOT FOUND", imu_whoami(), imu_address(),
+                  imu_errors, imu_recoveries);
     serial_printf("axes: up %c%c side %c%c gyro %c%c | theta %.1f deg\r\n",
                   imu_axes.sign_up > 0 ? '+' : '-', 'x' + imu_axes.axis_up,
                   imu_axes.sign_side > 0 ? '+' : '-', 'x' + imu_axes.axis_side,
@@ -293,11 +296,20 @@ int main(void)
         if (imu_ok) {
             if (imu_read(&raw)) {
                 imu_angle_update(&ang, &raw, dt);
+                imu_fail_run = 0;
             } else {
+                /* isolated errors (motor noise): keep the last angle and go on */
                 imu_errors++;
-                if (mode == MODE_RUN) {
+                imu_fail_run++;
+                if (imu_fail_run % IMU_FAIL_RECOVER == 0) {
+                    board_i2c_recover();
+                    imu_recoveries++;
+                }
+                if (imu_fail_run % IMU_FAIL_REINIT == 0)
+                    imu_init();             /* the sensor may have lost its setup */
+                if (mode == MODE_RUN && imu_fail_run >= IMU_FAIL_STOP) {
                     stop_all();
-                    serial_printf("IMU read error: motor off\r\n");
+                    serial_printf("IMU lost for %d ms: motor off\r\n", imu_fail_run * LOOP_PERIOD_MS);
                 }
             }
         }

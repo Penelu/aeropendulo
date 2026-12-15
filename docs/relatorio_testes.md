@@ -757,3 +757,14 @@ O plano de ensino também pede, no relatório final (TP3):
 - OK — console responde: 16 linhas no help
 - OK — status responde: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
 - OK — telemetria D a 50 Hz: 101 linhas em 2 s (esperado ~100)
+
+### 2026-12-15 12:54 — `teste_bancada.py imu` (COM3) — APROVADO
+
+- OK — IMU no barramento I2C: 0x68
+- OK — IMU inicializada: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
+- OK — amostras a 20 Hz: 61 em 3 s (esperado ~60)
+- OK — modulo da gravidade: |a| = 0.990 g (ax -0.986, ay -0.062, az -0.065)
+- OK — ruido do acelerometro: desvio max 0.0018 g (limite 0,01)
+- OK — bias do giroscopio apos cal: gx -0.00, gy -0.00, gz +0.00 dps (limite 0,5)
+- OK — ruido do giroscopio: desvio max 0.072 dps (limite 0,3)
+- OK — sem erros de leitura I2C: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0

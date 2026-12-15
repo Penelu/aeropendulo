@@ -16,5 +16,6 @@ void board_init(void);
 void error_handler(void);
 bool board_button(void);           /* true while the blue user button B1 is pressed */
 void board_fan_pwm(uint32_t ccr_a, uint32_t ccr_b);  /* INA, INB compare values */
+void board_i2c_recover(void);      /* free a stuck I2C bus and restart I2C1 */
 
 #endif /* BOARD_H */

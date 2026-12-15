@@ -36,12 +36,12 @@ static float gyro_bias[3];
 
 static bool wr(uint8_t reg, uint8_t val)
 {
-    return HAL_I2C_Mem_Write(&hi2c1, addr << 1, reg, 1, &val, 1, 10) == HAL_OK;
+    return HAL_I2C_Mem_Write(&hi2c1, addr << 1, reg, 1, &val, 1, I2C_TIMEOUT_MS) == HAL_OK;
 }
 
 static bool rd(uint8_t reg, uint8_t *buf, uint16_t n)
 {
-    return HAL_I2C_Mem_Read(&hi2c1, addr << 1, reg, 1, buf, n, 10) == HAL_OK;
+    return HAL_I2C_Mem_Read(&hi2c1, addr << 1, reg, 1, buf, n, I2C_TIMEOUT_MS) == HAL_OK;
 }
 
 const char *imu_name(void)
