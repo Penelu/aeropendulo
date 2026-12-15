@@ -35,7 +35,7 @@ lado 2:  VM    VCC   GND   AO1   AO2   BO2   BO1   GND
 
 | Pino do HW-166 | Liga em | Observação |
 |---|---|---|
-| **VM** | **+5 V da fonte** | potência do motor |
+| **VM** | **+5 V da fonte** ou **+12 V** (seção 6) | potência do motor |
 | **VCC** | **3V3 da Nucleo** (CN6 pino 4 ou CN7 pino 16) | lógica do chip. **Não** ligar em 5 V |
 | **GND** (os dois) | **GND da fonte e GND da Nucleo** | terra comum, obrigatório |
 | **STBY** | 3V3 | em nível baixo, o chip fica desligado |
@@ -122,11 +122,35 @@ ilim <Imin> <Imax>
 pid <Kp> <Ki> <Kd>
 ```
 
-## 6. Se o empuxo ficar fraco
+## 6. Motor em 12 V (fonte de 12 V no VM)
 
-O motor é de 12 V e, em 5 V, gira bem abaixo do nominal. O TB6612 aceita **até 13,5 V no VM**. Então dá para alimentar **só o VM** com uma fonte de **12 V**, mantendo:
-- o VCC do módulo no 3V3;
-- o GND comum;
-- a Nucleo no USB.
+O motor é de 12 V. Em 5 V, ele gira bem abaixo do nominal, e o empuxo cresce mais ou menos com o quadrado da rotação. Com a fonte de 12 V no **VM** do HW-166, que aceita até 13,5 V, o motor trabalha na tensão dele.
 
-Nesse caso, os eletrolíticos precisam ser de **≥ 16 V (ideal 25 V)**. Faça primeiro o teste com 5 V.
+Muda **só** o fio do VM: **+12 V → VM**, **GND da fonte de 12 V → GND comum**. O resto fica igual:
+- VCC, STBY e PWMA no 3V3;
+- AIN1 no D10 e AIN2 no D11;
+- Nucleo no USB.
+
+**Antes de ligar:**
+
+1. **Meça a fonte em vazio.** Ela precisa dar **no máximo 13,5 V**. Fontes de "12 V" às vezes dão 12,5 a 13 V sem carga, o que está OK. Acima de 13,5 V, não use. Se tiver plugue P4, confira a polaridade (normalmente o pino central é o +).
+2. **Confira a tensão dos eletrolíticos: ≥ 16 V, ideal 25 V.** Um capacitor de 10 V ou 6,3 V **não pode** ficar nos 12 V, porque pode estourar.
+3. **Corrente.** Com R medido, a corrente em regime é 12/R. Numa inversão de sentido, a corrente chega a ~2 × 12/R.
+   - 12/R ≤ 1 A: um canal basta.
+   - 12/R > 1 A: use **os dois canais em paralelo**: BIN1 → D10, BIN2 → D11, PWMB → 3V3, BO1 junto com AO1 e BO2 junto com AO2.
+   - A fonte de 12 V precisa dar pelo menos essa corrente (veja a etiqueta).
+4. **Isole os 12 V do resto:**
+   - leve o +12 V **direto ao pino VM**, sem usar o barramento da protoboard onde passa o 3V3;
+   - marque o fio de vermelho;
+   - **com tudo desligado**, meça a continuidade entre VM e 3V3: tem que dar **aberto**.
+
+   Um respingo de 12 V no 3V3 queima a Nucleo e a IMU.
+
+**Ordem:**
+- **para ligar:** USB primeiro, depois a fonte de 12 V. Sem o 3V3, o STBY fica baixo e o motor não gira;
+- **para desligar:** fonte de 12 V primeiro, depois o USB.
+
+**Testes:**
+- comece com `motor` em rampa baixa;
+- prenda bem o motor e a hélice, porque a rotação será bem maior. Mantenha os dedos longe;
+- toque no chip depois de 1 minuto de vai e volta: no máximo morno. Se ele desligar sozinho, é a proteção térmica: passe para os dois canais em paralelo.
