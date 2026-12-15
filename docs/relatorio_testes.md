@@ -768,3 +768,9 @@ O plano de ensino também pede, no relatório final (TP3):
 - OK — bias do giroscopio apos cal: gx -0.00, gy -0.00, gz +0.00 dps (limite 0,5)
 - OK — ruido do giroscopio: desvio max 0.072 dps (limite 0,3)
 - OK — sem erros de leitura I2C: IMU: MPU-9250 (WHO_AM_I 0x71) at 0x68, errors 0
+
+### 2026-12-15 13:05 — `teste_bancada.py sinal` (COM3) — REPROVADO
+
+- OK — haste inclinada no apoio: theta 110.6 (precisa de 65..82 ou 98..115)
+- OK — motor descolou a haste: com 70 % de PWM
+- **FALHA** — 'motor +' aumenta theta (msign -1): sinal INVERTIDO: enviei 'msign +1' (vale ate o reset)

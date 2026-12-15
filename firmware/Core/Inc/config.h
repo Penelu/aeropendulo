@@ -51,13 +51,13 @@
 #define KP_DEFAULT          0.120f  /* 1/deg       */
 #define KI_DEFAULT          0.300f  /* 1/(deg.s)   */
 #define KD_DEFAULT          0.010f  /* 1/(deg/s)   */
-#define I_MIN_DEFAULT       (0.0f)   /* limited integration bounds (no negative I: u >= 0) */
+#define I_MIN_DEFAULT       (-0.40f) /* limited integration bounds */
 #define I_MAX_DEFAULT       (+0.40f)
-#define U_MIN_DEFAULT       (0.0f)   /* actuator limits: fan forward only (reversing overheats the L9110H) */
+#define U_MIN_DEFAULT       (-1.0f)  /* actuator limits: both directions (TB6612FNG driver, v2) */
 #define U_MAX_DEFAULT       (+1.0f)
-#define DEADZONE_DEFAULT    0.25f    /* duty below which the fan does not spin (starts at ~30 %) */
-#define DUTY_MAX_DEFAULT    0.90f    /* hard duty cap: 90 % on 5 V to limit the L9110H heating (55 on 9 V) */
-#define MOTOR_SIGN_DEFAULT  (-1)     /* measured: with +1 the fan pushed the rod into the fall */
+#define DEADZONE_DEFAULT    0.25f    /* duty below which the fan does not spin */
+#define DUTY_MAX_DEFAULT    1.00f    /* hard duty cap: 12 V motor on 12 V, the TB6612FNG stays cold */
+#define MOTOR_SIGN_DEFAULT  (+1)     /* measured on v2 (sinal test): 'motor -' increased theta */
 #define FALL_LIMIT_DEG      30.0f    /* motor off if |theta - 90| > this */
 
 #endif /* CONFIG_H */
